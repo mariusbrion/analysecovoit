@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analyseur de Covoiturage GeoJSON</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+        }
+        .config-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+        .config-group {
+            margin-bottom: 10px;
+        }
+        label {
+            display: inline-block;
+            width: 250px;
+            font-weight: bold;
+        }
+        input[type="number"] {
+            width: 100px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+        .drop-zone {
+            border: 3px dashed #3498db;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            margin: 20px 0;
+            background: #f8f9fa;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .drop-zone:hover {
+            background: #e8f4fc;
+            border-color: #2980b9;
+        }
+        .drop-zone.dragover {
+            background: #d1ecf1;
+            border-color: #117a8b;
+        }
+        .results {
+            margin-top: 20px;
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            min-width: 800px;
+        }
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+            white-space: nowrap;
+        }
+        th {
+            background: #ecf0f1;
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+        }
+        .fort {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .semi {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            display: none;
+        }
+        .loading {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .file-info {
+            background: #e8f4fc;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .employee-list {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin: 10px 0;
+            background: #f8f9fa;
+        }
+        .employee-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin: 5px 0;
+        }
+        .employee-tag {
+            background: #3498db;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+        }
+        .sort-header {
+            cursor: pointer;
+            user-select: none;
+        }
+        .sort-header:hover {
+            background: #d6dbdf;
+        }
+        .export-btn {
+            background: #27ae60;
+            margin-left: 10px;
+        }
+        .export-btn:hover {
+            background: #219653;
+        }
+        .coordinate {
+            font-family: monospace;
+            font-size: 11px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚗 Analyseur de Covoiturage GeoJSON</h1>
+        
+        <div class="config-section">
+            <h2>Configuration</h2>
+            <div class="config-group">
+                <label for="ignoreLastPoints">Points ignorés en fin de trajet (N):</label>
+                <input type="number" id="ignoreLastPoints" value="10" min="0">
+            </div>
+            <div class="config-group">
+                <label for="destinationThreshold">Seuil de proximité (mètres):</label>
+                <input type="number" id="destinationThreshold" value="300" min="0">
+            </div>
+        </div>
+
+        <div>
+            <h2>Import des données</h2>
+            <div class="drop-zone" id="dropZone">
+                <p>📁 Glissez-déposez vos fichiers GeoJSON ici</p>
+                <p>ou</p>
+                <button onclick="document.getElementById('fileInput').click()">Parcourir les fichiers</button>
+                <input type="file" id="fileInput" accept=".geojson,.json" multiple style="display: none;" onchange="handleFileSelect(this.files)">
+            </div>
+            
+            <div id="fileInfo" class="file-info" style="display: none;">
+                <h3>Fichiers chargés :</h3>
+                <div id="fileList"></div>
+            </div>
+            
+            <div id="employeeInfo" style="display: none;">
+                <h3>Employés détectés :</h3>
+                <div id="employeeList" class="employee-list"></div>
+            </div>
+            
+            <button id="analyzeBtn" onclick="runAnalysis()" disabled>Lancer l'analyse</button>
+            <button id="exportBtn" onclick="exportToCSV()" disabled class="export-btn">📥 Exporter en CSV</button>
+            <button onclick="clearAll()">Tout effacer</button>
+        </div>
+
+        <div id="status" class="status"></div>
+
+        <div class="results">
+            <h2>Résultats</h2>
+            <div id="resultsCount"></div>
+            <table id="resultsTable">
+                <thead>
+                    <tr>
+                        <th class="sort-header" onclick="sortResults('group')">Groupe de covoitureurs ↕</th>
+                        <th class="sort-header" onclick="sortResults('type')">Type ↕</th>
+                        <th class="sort-header" onclick="sortResults('points')">Points communs ↕</th>
+                        <th class="sort-header" onclick="sortResults('distance')">Distance moyenne ↕</th>
+                        <th>Détails</th>
+                        <!-- Colonnes dynamiques pour les employés seront ajoutées ici -->
+                    </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // ===== VARIABLES GLOBALES =====
+        let loadedEmployees = new Map();
+        let analyzer = null;
+        let currentResults = [];
+        let sortState = { column: 'points', direction: 'desc' };
+
+        // ===== UTILITAIRES GÉO =====
+        function haversineDistance(coord1, coord2) {
+            const [lon1, lat1] = coord1;
+            const [lon2, lat2] = coord2;
+            
+            const R = 6371000; // Rayon de la Terre en mètres
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            
+            const a = 
+                Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+            
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        function arePointsClose(coord1, coord2, threshold) {
+            return haversineDistance(coord1, coord2) <= threshold;
+        }
+
+        // ===== CONSTRUCTEUR D'INDEX =====
+        class PointIndexBuilder {
+            constructor(ignoreLastPoints = 10) {
+                this.ignoreLastPoints = ignoreLastPoints;
+                this.pointIndex = new Map();
+                this.employeeDestinations = new Map();
+                this.employeeRoutes = new Map();
+                this.employeeProperties = new Map();
+            }
+
+            indexEmployeeRoute(employeeId, route, properties = {}) {
+                if (!route || route.length === 0) return;
+
+                // Stocker les données de l'employé
+                const destination = route[route.length - 1];
+                this.employeeDestinations.set(employeeId, destination);
+                this.employeeRoutes.set(employeeId, route);
+                this.employeeProperties.set(employeeId, properties);
+
+                // Indexer les points (en ignorant les N derniers)
+                const pointsToIndex = route.slice(0, -this.ignoreLastPoints);
+                
+                pointsToIndex.forEach(point => {
+                    const pointKey = this._getPointKey(point);
+                    
+                    if (!this.pointIndex.has(pointKey)) {
+                        this.pointIndex.set(pointKey, new Set());
+                    }
+                    
+                    this.pointIndex.get(pointKey).add(employeeId);
+                });
+            }
+
+            getEmployeesAtPoint(point) {
+                const pointKey = this._getPointKey(point);
+                return this.pointIndex.get(pointKey) || new Set();
+            }
+
+            getEmployeeDestination(employeeId) {
+                return this.employeeDestinations.get(employeeId);
+            }
+
+            getEmployeeRoute(employeeId) {
+                return this.employeeRoutes.get(employeeId);
+            }
+
+            getEmployeeProperties(employeeId) {
+                return this.employeeProperties.get(employeeId) || {};
+            }
+
+            _getPointKey(point) {
+                const precision = 5; // ≈ 1m de précision
+                const [lon, lat] = point;
+                return `${lon.toFixed(precision)},${lat.toFixed(precision)}`;
+            }
+        }
+
+        // ===== MOTEUR DE RECHERCHE =====
+        class CarpoolMatcher {
+            constructor(pointIndexBuilder, destinationThreshold = 300) {
+                this.pointIndexBuilder = pointIndexBuilder;
+                this.destinationThreshold = destinationThreshold;
+            }
+
+            findMatches(employeeId, route) {
+                const processedPairs = new Set();
+                const employeeMatches = [];
+                const ignoreLastPoints = this.pointIndexBuilder.ignoreLastPoints;
+                const pointsToCheck = route.slice(0, -ignoreLastPoints);
+
+                for (const point of pointsToCheck) {
+                    const employeesAtPoint = this.pointIndexBuilder.getEmployeesAtPoint(point);
+                    
+                    for (const otherEmployeeId of employeesAtPoint) {
+                        if (otherEmployeeId === employeeId) continue;
+
+                        const pairKey = this._getPairKey(employeeId, otherEmployeeId);
+                        if (processedPairs.has(pairKey)) continue;
+
+                        processedPairs.add(pairKey);
+                        
+                        const matchResult = this._checkMatch(employeeId, otherEmployeeId);
+                        
+                        if (matchResult) {
+                            employeeMatches.push({
+                                employeeA: employeeId,
+                                employeeB: otherEmployeeId,
+                                type: matchResult.type,
+                                commonPoints: matchResult.commonPoints,
+                                distanceA: this.pointIndexBuilder.getEmployeeProperties(employeeId).distance_km,
+                                distanceB: this.pointIndexBuilder.getEmployeeProperties(otherEmployeeId).distance_km
+                            });
+                        }
+                    }
+                }
+
+                return employeeMatches;
+            }
+
+            _checkMatch(employeeAId, employeeBId) {
+                const destA = this.pointIndexBuilder.getEmployeeDestination(employeeAId);
+                const destB = this.pointIndexBuilder.getEmployeeDestination(employeeBId);
+
+                if (!destA || !destB) return null;
+
+                // Compter les points communs
+                const routeA = this.pointIndexBuilder.getEmployeeRoute(employeeAId);
+                const routeB = this.pointIndexBuilder.getEmployeeRoute(employeeBId);
+                const commonPoints = this._countCommonPoints(routeA, routeB);
+
+                // Vérifier l'égalité exacte
+                if (destA[0] === destB[0] && destA[1] === destB[1]) {
+                    return { type: 'fort', commonPoints };
+                }
+
+                // Vérifier la proximité
+                if (arePointsClose(destA, destB, this.destinationThreshold)) {
+                    return { type: 'semi', commonPoints };
+                }
+
+                return null;
+            }
+
+            _countCommonPoints(routeA, routeB) {
+                const pointsB = new Set(routeB.map(point => 
+                    `${point[0].toFixed(5)},${point[1].toFixed(5)}`
+                ));
+                
+                return routeA.filter(point => 
+                    pointsB.has(`${point[0].toFixed(5)},${point[1].toFixed(5)}`)
+                ).length;
+            }
+
+            _getPairKey(id1, id2) {
+                return [id1, id2].sort().join('_');
+            }
+        }
+
+        // ===== ANALYSEUR PRINCIPAL =====
+        class CarpoolAnalyzer {
+            constructor(config = {}) {
+                this.ignoreLastPoints = config.ignoreLastPoints || 10;
+                this.destinationThreshold = config.destinationThreshold || 300;
+                
+                this.pointIndexBuilder = new PointIndexBuilder(this.ignoreLastPoints);
+                this.carpoolMatcher = new CarpoolMatcher(
+                    this.pointIndexBuilder, 
+                    this.destinationThreshold
+                );
+            }
+
+            addEmployee(employeeId, route, properties = {}) {
+                this.pointIndexBuilder.indexEmployeeRoute(employeeId, route, properties);
+            }
+
+            analyze() {
+                const results = [];
+                const employeeRoutes = this.pointIndexBuilder.employeeRoutes;
+
+                for (const [employeeId, route] of employeeRoutes) {
+                    const matches = this.carpoolMatcher.findMatches(employeeId, route);
+                    results.push(...matches);
+                }
+
+                return this._deduplicateResults(results);
+            }
+
+            _deduplicateResults(results) {
+                const uniquePairs = new Map();
+                
+                results.forEach(match => {
+                    const pairKey = [match.employeeA, match.employeeB].sort().join('_');
+                    
+                    if (!uniquePairs.has(pairKey)) {
+                        uniquePairs.set(pairKey, match);
+                    }
+                });
+
+                return Array.from(uniquePairs.values());
+            }
+        }
+
+        // ===== ALGORITHME DE REGROUPEMENT =====
+        function groupCarpoolers(results) {
+            const graph = new Map();
+            
+            // Construire le graphe de connexions
+            results.forEach(match => {
+                if (!graph.has(match.employeeA)) graph.set(match.employeeA, new Set());
+                if (!graph.has(match.employeeB)) graph.set(match.employeeB, new Set());
+                
+                graph.get(match.employeeA).add(match.employeeB);
+                graph.get(match.employeeB).add(match.employeeA);
+            });
+            
+            // Trouver les composantes connexes (groupes de covoitureurs)
+            const visited = new Set();
+            const groups = [];
+            
+            for (const employee of graph.keys()) {
+                if (!visited.has(employee)) {
+                    const group = new Set();
+                    const queue = [employee];
+                    
+                    while (queue.length > 0) {
+                        const current = queue.shift();
+                        if (!visited.has(current)) {
+                            visited.add(current);
+                            group.add(current);
+                            
+                            for (const neighbor of graph.get(current)) {
+                                if (!visited.has(neighbor)) {
+                                    queue.push(neighbor);
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (group.size > 1) {
+                        groups.push(Array.from(group));
+                    }
+                }
+            }
+            
+            // Calculer les métriques pour chaque groupe
+            const groupedResults = groups.map(group => {
+                const groupMembers = group.sort();
+                let totalPoints = 0;
+                let totalDistance = 0;
+                let groupType = 'semi';
+                let matchCount = 0;
+                
+                // Récupérer les propriétés de chaque employé
+                const employeeDetails = groupMembers.map(empId => {
+                    const props = loadedEmployees.get(empId)?.properties || {};
+                    return {
+                        id: empId,
+                        start_lat: props.start_lat,
+                        start_lon: props.start_lon,
+                        distance_km: props.distance_km,
+                        duration_minutes: props.duration_minutes
+                    };
+                });
+                
+                // Calculer les moyennes et déterminer le type
+                for (let i = 0; i < group.length; i++) {
+                    for (let j = i + 1; j < group.length; j++) {
+                        const pairKey = [group[i], group[j]].sort().join('_');
+                        const match = results.find(m => 
+                            (m.employeeA === group[i] && m.employeeB === group[j]) ||
+                            (m.employeeA === group[j] && m.employeeB === group[i])
+                        );
+                        
+                        if (match) {
+                            totalPoints += match.commonPoints;
+                            totalDistance += (match.distanceA + match.distanceB) / 2;
+                            if (match.type === 'fort') groupType = 'fort';
+                            matchCount++;
+                        }
+                    }
+                }
+                
+                const avgPoints = matchCount > 0 ? Math.round(totalPoints / matchCount) : 0;
+                const avgDistance = matchCount > 0 ? (totalDistance / matchCount).toFixed(1) : 0;
+                
+                return {
+                    employees: groupMembers,
+                    employeeDetails: employeeDetails,
+                    type: groupType,
+                    avgCommonPoints: avgPoints,
+                    avgDistance: avgDistance,
+                    strength: avgPoints * (groupType === 'fort' ? 2 : 1)
+                };
+            });
+            
+            // Trier par potentiel
+            return groupedResults.sort((a, b) => b.strength - a.strength);
+        }
+
+        // ===== EXPORT CSV =====
+        function exportToCSV() {
+            if (currentResults.length === 0) {
+                showStatus('Aucun résultat à exporter', 'error');
+                return;
+            }
+
+            try {
+                // Entête CSV
+                let csv = 'Groupe,Type,Points_communs,Distance_moyenne_km,Nombre_personnes';
+                
+                // Ajouter les colonnes pour chaque employé
+                const maxEmployees = Math.max(...currentResults.map(r => r.employees.length));
+                for (let i = 1; i <= maxEmployees; i++) {
+                    csv += `,Employe_${i}_ID,Employe_${i}_Start_Lat,Employe_${i}_Start_Lon,Employe_${i}_Distance_km,Employe_${i}_Duree_min`;
+                }
+                csv += '\n';
+                
+                // Données
+                currentResults.forEach(result => {
+                    csv += `"${result.employees.join(', ')}",${result.type},${result.avgCommonPoints},${result.avgDistance},${result.employees.length}`;
+                    
+                    // Données de chaque employé
+                    result.employeeDetails.forEach(emp => {
+                        csv += `,${emp.id},${emp.start_lat || 'N/A'},${emp.start_lon || 'N/A'},${emp.distance_km || 'N/A'},${emp.duration_minutes || 'N/A'}`;
+                    });
+                    
+                    // Remplir les colonnes vides si moins d'employés
+                    for (let i = result.employees.length; i < maxEmployees; i++) {
+                        csv += ',,,,,';
+                    }
+                    
+                    csv += '\n';
+                });
+                
+                // Créer et télécharger le fichier
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                const url = URL.createObjectURL(blob);
+                
+                link.setAttribute('href', url);
+                link.setAttribute('download', 'covoiturage_analyse.csv');
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                showStatus('CSV exporté avec succès !', 'success');
+                
+            } catch (error) {
+                showStatus(`Erreur lors de l'export: ${error.message}`, 'error');
+            }
+        }
+
+        // ===== GESTION DES FICHIERS =====
+        function handleFileSelect(files) {
+            if (files.length === 0) return;
+            
+            showStatus('Lecture des fichiers...', 'loading');
+            
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const geojson = JSON.parse(e.target.result);
+                        processGeoJSONFile(geojson, file.name);
+                    } catch (error) {
+                        showStatus(`Erreur de lecture du fichier ${file.name}: ${error.message}`, 'error');
+                    }
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        function processGeoJSONFile(geojson, filename) {
+            if (!geojson || !geojson.features) {
+                showStatus(`Fichier ${filename} invalide: structure GeoJSON incorrecte`, 'error');
+                return;
+            }
+
+            let employeesAdded = 0;
+            
+            geojson.features.forEach((feature, index) => {
+                if (feature.type === 'Feature' && 
+                    feature.geometry && 
+                    feature.geometry.type === 'LineString' &&
+                    feature.geometry.coordinates &&
+                    feature.properties && 
+                    feature.properties.id) {
+                    
+                    const employeeId = feature.properties.id;
+                    const route = feature.geometry.coordinates;
+                    
+                    if (route.length > 0) {
+                        loadedEmployees.set(employeeId, {
+                            route: route,
+                            properties: feature.properties,
+                            filename: filename
+                        });
+                        employeesAdded++;
+                    }
+                }
+            });
+
+            if (employeesAdded > 0) {
+                showStatus(`${employeesAdded} employé(s) chargé(s) depuis ${filename}`, 'success');
+                updateFileInfo();
+                updateEmployeeList();
+                document.getElementById('analyzeBtn').disabled = false;
+            } else {
+                showStatus(`Aucun employé valide trouvé dans ${filename}`, 'error');
+            }
+        }
+
+        function updateFileInfo() {
+            const fileList = document.getElementById('fileList');
+            const fileInfo = document.getElementById('fileInfo');
+            const files = new Set();
+            
+            loadedEmployees.forEach(employee => {
+                files.add(employee.filename);
+            });
+            
+            fileList.innerHTML = Array.from(files).map(file => 
+                `<div>📄 ${file}</div>`
+            ).join('');
+            fileInfo.style.display = 'block';
+        }
+
+        function updateEmployeeList() {
+            const employeeList = document.getElementById('employeeList');
+            const employeeInfo = document.getElementById('employeeInfo');
+            
+            employeeList.innerHTML = Array.from(loadedEmployees.entries()).map(([id, data]) => 
+                `<div>👤 ${id} (${data.properties.distance_km} km, ${data.properties.duration_minutes} min) - [${data.properties.start_lat}, ${data.properties.start_lon}]</div>`
+            ).join('');
+            employeeInfo.style.display = 'block';
+        }
+
+        // ===== INTERFACE UTILISATEUR =====
+        function showStatus(message, type = 'loading') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+            statusDiv.style.display = 'block';
+        }
+
+        function hideStatus() {
+            document.getElementById('status').style.display = 'none';
+        }
+
+        function displayResults(results) {
+            const resultsBody = document.getElementById('resultsBody');
+            const resultsCount = document.getElementById('resultsCount');
+            const resultsTable = document.getElementById('resultsTable');
+            
+            resultsBody.innerHTML = '';
+            resultsCount.textContent = `${results.length} groupe(s) de covoitureurs trouvé(s)`;
+            
+            if (results.length === 0) {
+                resultsBody.innerHTML = '<tr><td colspan="100" style="text-align: center;">Aucun groupe de covoitureurs trouvé</td></tr>';
+                return;
+            }
+            
+            // Mettre à jour l'en-tête du tableau avec les colonnes d'employés
+            updateTableHeader(results);
+            
+            results.forEach(result => {
+                const row = document.createElement('tr');
+                row.className = result.type;
+                
+                let rowHTML = `
+                    <td>
+                        <div class="employee-group">
+                            ${result.employees.map(emp => `<span class="employee-tag">${emp}</span>`).join('')}
+                        </div>
+                    </td>
+                    <td><strong>${result.type}</strong></td>
+                    <td>${result.avgCommonPoints} points</td>
+                    <td>${result.avgDistance} km</td>
+                    <td>${result.employees.length} personne(s)</td>
+                `;
+                
+                // Ajouter les colonnes pour chaque employé
+                result.employeeDetails.forEach(emp => {
+                    rowHTML += `
+                        <td>
+                            <div>${emp.id}</div>
+                            <div class="coordinate">${emp.start_lat || 'N/A'}, ${emp.start_lon || 'N/A'}</div>
+                        </td>
+                    `;
+                });
+                
+                // Remplir les colonnes vides si nécessaire
+                const maxEmployees = Math.max(...results.map(r => r.employees.length));
+                for (let i = result.employees.length; i < maxEmployees; i++) {
+                    rowHTML += '<td></td>';
+                }
+                
+                row.innerHTML = rowHTML;
+                resultsBody.appendChild(row);
+            });
+            
+            document.getElementById('exportBtn').disabled = false;
+        }
+
+        function updateTableHeader(results) {
+            const thead = document.querySelector('#resultsTable thead tr');
+            const existingHeader = thead.innerHTML;
+            
+            // Garder les 5 premières colonnes fixes
+            const fixedColumns = existingHeader.split('</th>').slice(0, 5).join('</th>') + '</th>';
+            
+            // Ajouter les colonnes d'employés
+            let employeeHeaders = '';
+            const maxEmployees = Math.max(...results.map(r => r.employees.length));
+            
+            for (let i = 1; i <= maxEmployees; i++) {
+                employeeHeaders += `<th>Employé ${i}<br><small>Départ (lat, lon)</small></th>`;
+            }
+            
+            thead.innerHTML = fixedColumns + employeeHeaders;
+        }
+
+        function sortResults(column) {
+            if (sortState.column === column) {
+                sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortState.column = column;
+                sortState.direction = 'desc';
+            }
+            
+            const sortedResults = [...currentResults].sort((a, b) => {
+                let valueA, valueB;
+                
+                switch (column) {
+                    case 'group':
+                        valueA = a.employees.length;
+                        valueB = b.employees.length;
+                        break;
+                    case 'type':
+                        valueA = a.type === 'fort' ? 2 : 1;
+                        valueB = b.type === 'fort' ? 2 : 1;
+                        break;
+                    case 'points':
+                        valueA = a.avgCommonPoints;
+                        valueB = b.avgCommonPoints;
+                        break;
+                    case 'distance':
+                        valueA = parseFloat(a.avgDistance);
+                        valueB = parseFloat(b.avgDistance);
+                        break;
+                    default:
+                        valueA = a.strength;
+                        valueB = b.strength;
+                }
+                
+                return sortState.direction === 'asc' ? valueA - valueB : valueB - valueA;
+            });
+            
+            displayResults(sortedResults);
+        }
+
+        function runAnalysis() {
+            if (loadedEmployees.size === 0) {
+                showStatus('Aucun employé chargé pour l\'analyse', 'error');
+                return;
+            }
+
+            showStatus('Analyse en cours...', 'loading');
+            
+            setTimeout(() => {
+                try {
+                    const ignoreLastPoints = parseInt(document.getElementById('ignoreLastPoints').value);
+                    const destinationThreshold = parseInt(document.getElementById('destinationThreshold').value);
+                    
+                    // Configurer l'analyseur
+                    analyzer = new CarpoolAnalyzer({
+                        ignoreLastPoints,
+                        destinationThreshold
+                    });
+                    
+                    // Ajouter les employés chargés
+                    loadedEmployees.forEach((data, employeeId) => {
+                        analyzer.addEmployee(employeeId, data.route, data.properties);
+                    });
+                    
+                    // Lancer l'analyse
+                    const rawResults = analyzer.analyze();
+                    const groupedResults = groupCarpoolers(rawResults);
+                    
+                    // Stocker et afficher les résultats
+                    currentResults = groupedResults;
+                    displayResults(groupedResults);
+                    showStatus(`Analyse terminée ! ${groupedResults.length} groupe(s) trouvé(s)`, 'success');
+                    
+                } catch (error) {
+                    showStatus(`Erreur lors de l'analyse: ${error.message}`, 'error');
+                    console.error(error);
+                }
+            }, 100);
+        }
+
+        function clearAll() {
+            loadedEmployees.clear();
+            analyzer = null;
+            currentResults = [];
+            
+            document.getElementById('fileInfo').style.display = 'none';
+            document.getElementById('employeeInfo').style.display = 'none';
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('exportBtn').disabled = true;
+            document.getElementById('resultsBody').innerHTML = '';
+            document.getElementById('resultsCount').textContent = '';
+            
+            // Réinitialiser l'en-tête du tableau
+            const thead = document.querySelector('#resultsTable thead tr');
+            thead.innerHTML = `
+                <th class="sort-header" onclick="sortResults('group')">Groupe de covoitureurs ↕</th>
+                <th class="sort-header" onclick="sortResults('type')">Type ↕</th>
+                <th class="sort-header" onclick="sortResults('points')">Points communs ↕</th>
+                <th class="sort-header" onclick="sortResults('distance')">Distance moyenne ↕</th>
+                <th>Détails</th>
+            `;
+            
+            hideStatus();
+        }
+
+        // ===== GESTION DU GLISSER-DÉPOSER =====
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            
+            dropZone.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+            
+            dropZone.addEventListener('dragleave', function() {
+                dropZone.classList.remove('dragover');
+            });
+            
+            dropZone.addEventListener('drop', function(e) {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                handleFileSelect(e.dataTransfer.files);
+            });
+        }
+
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', function() {
+            setupDragAndDrop();
+            console.log('Analyseur de covoiturage GeoJSON initialisé');
+        });
+    </script>
+</body>
+</html>
